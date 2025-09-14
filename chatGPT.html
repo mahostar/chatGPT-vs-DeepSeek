@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Airplane Runner — Endless (Improved) + Machine Gun</title>
+<style>
+  :root{
+    --bg:#87CEEB;
+    --panel: rgba(0,0,0,0.36);
+    --accent: #ffd166;
+    --danger: #ff595e;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  html,body{height:100%;margin:0;background:var(--bg);display:flex;align-items:center;justify-content:center}
+  #gameWrap{
+    width:100%;max-width:1100px;height:640px;margin:20px;position:relative;
+    box-shadow:0 12px 30px rgba(0,0,0,0.25);border-radius:12px;overflow:hidden;
+    background: linear-gradient(#bfe9ff, #87CEEB 60%);
+    -webkit-tap-highlight-color: transparent;
+  }
+  canvas{display:block;width:100%;height:100%;}
+  .hud{
+    position:absolute;left:12px;top:12px;z-index:60;color:white;
+    display:flex;gap:12px;align-items:center;font-weight:700;text-shadow:0 2px 6px rgba(0,0,0,0.6)
+  }
+  .panel{
+    background:var(--panel);padding:8px 12px;border-radius:10px;backdrop-filter:blur(4px);min-width:120px;
+  }
+  #healthBar{width:240px;height:18px;background:rgba(255,255,255,0.12);border-radius:10px;overflow:hidden;display:flex;align-items:center;padding:2px}
+  #healthFill{height:100%;width:100%;background:linear-gradient(90deg,#06d6a0,#118ab2);border-radius:8px;transition:width 160ms linear, background 160ms linear}
+  #score{min-width:160px;text-align:right}
+  #controls{position:absolute;right:12px;top:12px;color:white;z-index:60}
+  #gameOver, #startScreen {
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:100;pointer-events:none;
+  }
+  .overlayBox{pointer-events:auto;background:rgba(0,0,0,0.75);color:white;padding:26px;border-radius:14px;text-align:center;min-width:320px}
+  .overlayBox button{margin-top:12px;padding:10px 18px;border-radius:8px;border:0;background:var(--accent);font-weight:800;cursor:pointer}
+  .small{font-size:13px;opacity:0.95}
+  footer{position:absolute;left:12px;bottom:12px;color:rgba(255,255,255,0.9);font-size:13px;z-index:40}
+  /* mobile control buttons */
+  .touchControls {
+    position:absolute;left:12px;bottom:12px;z-index:70;display:flex;gap:12px;align-items:center;
+  }
+  .touchBtn{
+    width:56px;height:56px;border-radius:10px;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;color:white;font-weight:800;user-select:none;
+    touch-action:none;
+  }
+  .rightControls{position:absolute;right:12px;bottom:12px;z-index:70;display:flex;gap:8px;align-items:center}
+  .controlSmall{background:rgba(0,0,0,0.45);color:white;padding:6px 8px;border-radius:8px;cursor:pointer}
+  .fireBtn{width:64px;height:64px;border-radius:999px;background:linear-gradient(180deg,#ef476f,#d63b61);display:flex;align-items:center;justify-content:center;color:white;font-weight:900;font-size:18px;box-shadow:0 8px 20px rgba(0,0,0,0.25)}
+  @media(max-width:520px){
+    #gameWrap{height:580px}
+    #healthBar{width:150px}
+    .hud{flex-direction:column;align-items:flex-start;gap:6px}
+  }
+</style>
+</head>
+<body>
+  <div id="gameWrap" aria-label="Airplane endless runner">
+    <canvas id="c" aria-hidden="false"></canvas>
+
+    <div class="hud" role="status" aria-live="polite">
+      <div class="panel">
+        Health
+        <div id="healthBar">
+          <div id="healthFill" style="width:100%"></div>
+        </div>
+      </div>
+      <div class="panel" id="score">Distance: 0 m</div>
+    </div>
+
+    <div id="controls" class="panel small">
+      Controls<br>
+      Up / Down arrows or W / S • Left / Right or A / D • P = Pause • M = Mute • SPACE = Fire
+    </div>
+
+    <div class="touchControls" aria-hidden="true">
+      <div id="touchLeft" class="touchBtn">◀</div>
+      <div id="touchUp" class="touchBtn">▲</div>
+      <div id="touchDown" class="touchBtn">▼</div>
+      <div id="touchRight" class="touchBtn">▶</div>
+    </div>
+
+    <div class="rightControls" aria-hidden="true">
+      <div id="pauseBtn" class="controlSmall small">Pause</div>
+      <div id="muteBtn" class="controlSmall small">🔊</div>
+      <div id="touchFire" class="fireBtn" title="Fire (touch)">FIRE</div>
+    </div>
+
+    <div id="startScreen">
+      <div class="overlayBox">
+        <h2 style="margin:4px 0 8px 0">Airplane Runner</h2>
+        <p class="small" id="startInfo">Dodge balloons (−2), meteors (−5) and enemy planes (−8). Use Up/Down and Left/Right (touch supported). Survive as long as possible — distance is your score.</p>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
+          <button id="startBtn">Play (with sprites)</button>
+          <button id="startNoAssetsBtn" style="background:#ef476f">Play (no sprites)</button>
+        </div>
+        <p class="small" style="margin-top:8px">Tip: Use left/right to dodge — enemies now face you. Press SPACE to shoot.</p>
+      </div>
+    </div>
+
+    <div id="gameOver" style="display:none">
+      <div class="overlayBox">
+        <h2 id="goTitle">Game Over</h2>
+        <p id="goStats">You traveled 0 m</p>
+        <p id="bestStats" class="small">Best: 0 m</p>
+        <div style="display:flex;gap:8px;justify-content:center;">
+          <button id="restartBtn">Play Again</button>
+          <button id="menuBtn" style="background:#4cc9f0">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="small">Tip: Avoid obstacles. High score saves automatically.</footer>
+  </div>
+
+<script>
+/* Airplane Endless Runner - Improved per user request
+   Added: Machine gun on player plane (SPACE) + touch fire button.
+   - Hold SPACE to fire (auto-fire) with a configurable fire rate.
+   - Bullets damage obstacles: balloons & eplanes die quickly, meteors take more hits.
+   - Single-file HTML (place balloon.png, meteor.png, airplane.png next to the HTML).
+*/
+
+(() => {
+  'use strict';
+
+  // ====== Config & assets ======
+  const ASSETS = {
+    balloon: 'balloon.png',
+    meteor: 'meteor.png',
+    player: 'airplane.png'
+  };
+
+  const CONFIG = {
+    baseForwardSpeed: 210,           // px per second (world scroll)
+    speedRampPerMinute: 0.45,        // multiplier per minute of play (rough)
+    spawnIntervalRange: [800, 1500], // ms (slightly less spawn spam)
+    metersPerPixel: 0.08,            // conversion
+    invulnMs: 600,                   // ms of invulnerability after taking damage
+    deviceDPRClamp: 2,               // cap DPR for canvas
+    maxDeltaMs: 40,                  // limit dt (ms) per frame to avoid huge jumps
+    gun: {
+      fireRate: 11,         // bullets per second (machine gun)
+      bulletSpeed: 920,     // px/s (to the right)
+      bulletSize: { w: 8, h: 3 },
+      bulletDamage: 6,      // damage per bullet
+      recoil: 18,           // small recoil applied horizontally
+    }
+  };
+
+  // DOM
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  const healthFill = document.getElementById('healthFill');
+  const scoreDiv = document.getElementById('score');
+  const gameOverDiv = document.getElementById('gameOver');
+  const goStats = document.getElementById('goStats');
+  const bestStats = document.getElementById('bestStats');
+  const restartBtn = document.getElementById('restartBtn');
+  const menuBtn = document.getElementById('menuBtn');
+  const startScreen = document.getElementById('startScreen');
+  const startBtn = document.getElementById('startBtn');
+  const startNoAssetsBtn = document.getElementById('startNoAssetsBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const touchUp = document.getElementById('touchUp');
+  const touchDown = document.getElementById('touchDown');
+  const touchLeft = document.getElementById('touchLeft');
+  const touchRight = document.getElementById('touchRight');
+  const touchFire = document.getElementById('touchFire');
+
+  let W = 800, H = 480;
+  function resizeCanvas(){
+    const rect = canvas.getBoundingClientRect();
+    let cssW = rect.width || Math.min(window.innerWidth * 0.95, 1100);
+    let cssH = rect.height || 640;
+    const DPR = Math.min(window.devicePixelRatio || 1, CONFIG.deviceDPRClamp);
+
+    W = Math.max(520, Math.floor(cssW));
+    H = Math.max(360, Math.floor(cssH));
+
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', () => { resizeCanvas(); });
+  setTimeout(resizeCanvas, 10);
+
+  // ====== state ======
+  let images = { balloon: null, meteor: null, player: null };
+  let spritesEnabled = true;
+  let keys = {};
+  let running = false;
+  let paused = false;
+  let lastTime = 0;
+  let obstacles = [];
+  let particles = [];
+  let bullets = []; // <-- bullets for machine gun
+  let parallax = { clouds: [], skyscrapers: [], terrain: [] };
+  let spawnTimer = 0, spawnInterval = rand(CONFIG.spawnIntervalRange[0], CONFIG.spawnIntervalRange[1]);
+  let distance = 0;
+  let forwardSpeed = CONFIG.baseForwardSpeed;
+  let difficultyRamp = 0;
+  let gameOver = false;
+  let bestScore = Number(localStorage.getItem('airplane.best') || 0);
+  let audioEnabled = true;
+  let lastHitAt = -999999;
+
+  // player
+  const player = {
+    x: 120,
+    y: 200,
+    w: 96,
+    h: 56,
+    vy: 0,
+    vx: 0,
+    accel: 1600,    // vertical accel px/s^2
+    accelX: 1400,   // horizontal accel
+    maxSpeed: 520,  // px/s max vertical speed
+    maxSpeedX: 420, // px/s max horizontal
+    drag: 6.0,      // vertical drag
+    dragX: 6.0,     // horizontal drag
+    health: 100
+  };
+
+  // gun state
+  let isFiring = false;
+  let lastShotAt = 0;
+
+  // ====== utils ======
+  function rand(min, max){ return Math.random() * (max - min) + min; }
+  function randi(min, max){ return Math.floor(rand(min, max+1)); }
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+  // ====== audio ======
+  const AudioCtx = (window.AudioContext || window.webkitAudioContext) ? new (window.AudioContext || window.webkitAudioContext)() : null;
+  function unlockAudio(){ if (!AudioCtx) return; if (AudioCtx.state === 'suspended') AudioCtx.resume(); }
+  window.addEventListener('pointerdown', unlockAudio, { once: true });
+  window.addEventListener('keydown', unlockAudio, { once: true });
+
+  function playHitSound(kind='hit'){
+    if (!audioEnabled || !AudioCtx) return;
+    try {
+      const ctxA = AudioCtx;
+      const t0 = ctxA.currentTime;
+      const o = ctxA.createOscillator();
+      const g = ctxA.createGain();
+      o.connect(g); g.connect(ctxA.destination);
+      if (kind === 'hit'){
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(720, t0);
+        o.frequency.exponentialRampToValueAtTime(420, t0 + 0.06);
+        g.gain.setValueAtTime(0.12, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+        o.start(t0); o.stop(t0 + 0.2);
+      } else if (kind === 'boom'){
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(120, t0);
+        o.frequency.exponentialRampToValueAtTime(30, t0 + 0.35);
+        g.gain.setValueAtTime(0.24, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.45);
+        o.start(t0); o.stop(t0 + 0.5);
+      } else if (kind === 'fire'){
+        const o2 = ctxA.createOscillator();
+        const g2 = ctxA.createGain();
+        o2.type = 'square';
+        o2.frequency.setValueAtTime(1000, t0);
+        o2.connect(g2); g2.connect(ctxA.destination);
+        g2.gain.setValueAtTime(0.02, t0); g2.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.04);
+        o2.start(t0); o2.stop(t0 + 0.05);
+      }
+    } catch(e){ /* ignore audio failures */ }
+  }
+
+  function toggleMute(){
+    audioEnabled = !audioEnabled;
+    muteBtn.textContent = audioEnabled ? '🔊' : '🔈';
+  }
+
+  // ====== image loader (graceful) ======
+  function loadImage(src){
+    return new Promise((resolve) => {
+      if (!src || !spritesEnabled){ resolve(null); return; }
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+      setTimeout(()=> { if (!img.complete) resolve(img.complete ? img : null); }, 2500);
+    });
+  }
+
+  async function loadAssetsAndStart(){
+    startScreen.querySelector('#startInfo').textContent = 'Loading assets...';
+    images.balloon = await loadImage(ASSETS.balloon);
+    images.meteor  = await loadImage(ASSETS.meteor);
+    images.player  = await loadImage(ASSETS.player);
+    startScreen.querySelector('#startInfo').textContent = 'Ready!';
+    setTimeout(()=> startGame(), 120);
+  }
+
+  // ====== parallax builders ======
+  function makeSkyscraper(x){
+    const h = rand(200, 420);
+    const w = rand(70, 140);
+    const y = H - h - rand(12, 36);
+    const rows = Math.max(6, Math.floor(h / 20));
+    const cols = Math.max(3, Math.floor(w / 18));
+    const windows = [];
+    for (let r=0;r<rows;r++){
+      const row = [];
+      for (let c=0;c<cols;c++){
+        row.push(Math.random() > 0.25);
+      }
+      windows.push(row);
+    }
+    return { x, y, w, h, speed: rand(40, 120), color: (Math.random()>0.5? '#173a72' : '#0f2340'), windows };
+  }
+
+  function buildInitialParallax(){
+    parallax.clouds = [];
+    parallax.skyscrapers = [];
+    parallax.terrain = [];
+
+    for (let i=0;i<12;i++){
+      parallax.clouds.push({ x: rand(0, W*1.6), y: rand(20, H*0.45), w: rand(80,220), h: rand(40,90), speed: rand(8,46) });
+    }
+    for (let i=0;i<12;i++){
+      parallax.skyscrapers.push(makeSkyscraper(i*(W/4) + rand(-180,220)));
+    }
+    const tcount = Math.ceil(W / 320) + 6;
+    for (let i=0;i<tcount;i++){
+      parallax.terrain.push({ x: i*320, y: H-64, w: 320, h: 64, speed: 120, color: (i%2? '#2b5fa8' : '#143f78') });
+    }
+  }
+
+  // ====== particles ======
+  function createParticles(x,y,color,amount=16,spread=160){
+    for (let i=0;i<amount;i++){
+      particles.push({
+        x, y,
+        vx: rand(-spread, spread),
+        vy: rand(-spread*0.6, spread*0.2),
+        life: rand(420, 1200),
+        age: 0,
+        size: rand(2,6),
+        color
+      });
+    }
+  }
+  function updateParticles(dt){
+    for (let i = particles.length - 1; i >= 0; i--){
+      const p = particles[i];
+      p.age += dt;
+      p.vy += 800 * dt/1000; // gravity
+      p.x += p.vx * dt/1000;
+      p.y += p.vy * dt/1000;
+      if (p.age >= p.life) particles.splice(i,1);
+    }
+  }
+
+  // ====== obstacles ======
+  function spawnObstacle(){
+    const r = Math.random();
+    const difficultyFactor = 1 + difficultyRamp * 0.12;
+
+    // Weighted probabilities:
+    if (r < 0.24){
+      // balloon: come from right
+      const size = rand(32,80);
+      obstacles.push({
+        type: 'balloon',
+        x: W + size + rand(6, 220),
+        y: H - rand(40, 160),
+        w: size*0.8, h: size,
+        vx: -rand(70,120) * difficultyFactor,
+        vy: -rand(10,60),
+        damage: 2,
+        hp: 8, // easy to kill
+        sprite: images.balloon
+      });
+    } else if (r < 0.80){
+      // meteor: spawn above screen and across width
+      const size = rand(28,86);
+      obstacles.push({
+        type: 'meteor',
+        x: rand(-80, W + 80),
+        y: -size - rand(10, 260),
+        w: size, h: size,
+        vx: rand(-120, 40) * difficultyFactor * 0.25,
+        vy: rand(160, 420) * difficultyFactor,
+        damage: 5,
+        hp: Math.max(18, Math.floor(size * 0.4)), // tougher
+        sprite: images.meteor
+      });
+    } else {
+      // enemy plane: fast horizontal mover (spawn to right) - will be drawn mirrored so it faces left
+      const size = rand(56,98);
+      obstacles.push({
+        type: 'eplane',
+        x: W + size + rand(20, 260),
+        y: rand(60, H-160),
+        w: size*1.05, h: size*0.72,
+        vx: -rand(160,300) * difficultyFactor,
+        vy: 0,
+        damage: 8,
+        hp: 18, // moderate
+        sprite: images.player,
+        wobble: rand(0,10000)
+      });
+    }
+  }
+
+  // shrink hitboxes for forgiving collisions
+  function rectsCollide(a,b, shrink=0.18){
+    const aw = a.w*(1-shrink), ah = a.h*(1-shrink);
+    const ax = a.x + (a.w - aw)/2;
+    const ay = a.y + (a.h - ah)/2;
+    const bw = b.w*(1-shrink), bh = b.h*(1-shrink);
+    const bx = b.x + (b.w - bw)/2;
+    const by = b.y + (b.h - bh)/2;
+    return !(ax + aw < bx || ax > bx + bw || ay + ah < by || ay > by + bh);
+  }
+
+  // ====== input ======
+  window.addEventListener('keydown', (e)=>{
+    // set both common keys and explicit space code
+    const key = (e.key || '').toLowerCase();
+    keys[key] = true;
+    if (e.code === 'Space') keys['space'] = true;
+    if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key)) e.preventDefault();
+    if (key === 'p') togglePause();
+    if (key === 'm') toggleMute();
+    if (key === ' ') { /* keep for compatibility */ }
+  });
+  window.addEventListener('keyup', (e) => {
+    const key = (e.key || '').toLowerCase();
+    keys[key] = false;
+    if (e.code === 'Space') keys['space'] = false;
+  });
+
+  // touch control binding
+  let touchState = { up:false, down:false, left:false, right:false, fire:false };
+  function bindTouch(btn, name){
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); touchState[name] = true; try{ btn.setPointerCapture && btn.setPointerCapture(e.pointerId); }catch(_){} }, {passive:false});
+    btn.addEventListener('pointerup', (e) => { e.preventDefault(); touchState[name] = false; try{ btn.releasePointerCapture && btn.releasePointerCapture(e.pointerId); }catch(_){} }, {passive:false});
+    btn.addEventListener('pointerleave', () => { touchState[name] = false; });
+    btn.addEventListener('pointercancel', () => { touchState[name] = false; });
+  }
+  bindTouch(touchUp, 'up');
+  bindTouch(touchDown, 'down');
+  bindTouch(touchLeft, 'left');
+  bindTouch(touchRight, 'right');
+  bindTouch(touchFire, 'fire');
+
+  // UI buttons
+  pauseBtn.addEventListener('click', togglePause);
+  muteBtn.addEventListener('click', toggleMute);
+
+  startBtn.addEventListener('click', ()=>{ spritesEnabled = true; hideStartAndStart(); });
+  startNoAssetsBtn.addEventListener('click', ()=>{ spritesEnabled = false; hideStartAndStart(); });
+
+  restartBtn.addEventListener('click', ()=>{ hideGameOver(); hideStartAndStart(); });
+  menuBtn.addEventListener('click', ()=>{ showStartScreen(true); hideGameOver(); });
+
+  function hideStartAndStart(){
+    startScreen.style.display = 'none';
+    loadAssetsAndStart();
+  }
+  function showStartScreen(showMainMenu){
+    startScreen.style.display = showMainMenu ? 'flex' : 'none';
+  }
+
+  // ====== firing logic ======
+  function attemptFire(now){
+    const fire = keys[' '] || keys['space'] || touchState.fire || isFiring;
+    if (!fire) return;
+    const interval = 1000 / CONFIG.gun.fireRate;
+    if (now - lastShotAt < interval) return;
+    lastShotAt = now;
+    // spawn bullet at nose of player (right side)
+    const bx = player.x + player.w - 8;
+    const by = player.y + player.h*0.48 - CONFIG.gun.bulletSize.h/2;
+    bullets.push({
+      x: bx,
+      y: by,
+      w: CONFIG.gun.bulletSize.w,
+      h: CONFIG.gun.bulletSize.h,
+      vx: CONFIG.gun.bulletSpeed + player.vx*0.3,
+      vy: 0,
+      dmg: CONFIG.gun.bulletDamage,
+      life: 1200,
+      age: 0
+    });
+    // small recoil
+    player.vx -= CONFIG.gun.recoil * 0.03;
+    createParticles(bx, by + 4, '#ffd166', 6, 40);
+    playHitSound('fire');
+  }
+
+  // ====== game flow ======
+  function startGame(){
+    resizeCanvas();
+    player.x = 120;
+    player.y = H/2 - player.h/2;
+    player.vy = 0; player.vx = 0;
+    player.health = 100;
+    obstacles = [];
+    particles = [];
+    bullets = [];
+    spawnTimer = 0;
+    spawnInterval = rand(CONFIG.spawnIntervalRange[0], CONFIG.spawnIntervalRange[1]);
+    distance = 0;
+    forwardSpeed = CONFIG.baseForwardSpeed;
+    difficultyRamp = 0;
+    running = true;
+    paused = false;
+    gameOver = false;
+    lastTime = performance.now();
+    lastHitAt = -999999;
+    buildInitialParallax();
+    healthFill.style.width = player.health + '%';
+    updateHealthColor();
+    updateBestUI();
+    requestAnimationFrame(loop);
+  }
+
+  function endGame(){
+    gameOver = true;
+    running = false;
+    gameOverDiv.style.display = 'flex';
+    goStats.textContent = `You traveled ${Math.floor(distance)} m`;
+    if (distance > bestScore){
+      bestScore = Math.floor(distance);
+      localStorage.setItem('airplane.best', String(bestScore));
+    }
+    bestStats.textContent = `Best: ${bestScore} m`;
+    createParticles(player.x + player.w/2, player.y + player.h/2, '#ff595e', 48, 300);
+    playHitSound('boom');
+  }
+
+  function hideGameOver(){
+    gameOverDiv.style.display = 'none';
+  }
+
+  function updateBestUI(){
+    bestStats.textContent = `Best: ${bestScore} m`;
+  }
+
+  function togglePause(){
+    if (!running && !gameOver) return;
+    paused = !paused;
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    if (!paused && running){
+      lastTime = performance.now();
+      requestAnimationFrame(loop);
+    }
+  }
+
+  // ====== main loop update/draw ======
+  function loop(now){
+    if (!running || paused) return;
+    let dt = Math.min(CONFIG.maxDeltaMs, now - lastTime);
+    lastTime = now;
+    difficultyRamp += dt / 60000; // minutes contribution
+    forwardSpeed = CONFIG.baseForwardSpeed * (1 + difficultyRamp * CONFIG.speedRampPerMinute);
+
+    spawnTimer += dt;
+    if (spawnTimer >= spawnInterval){
+      spawnTimer = 0;
+      spawnInterval = rand(CONFIG.spawnIntervalRange[0], CONFIG.spawnIntervalRange[1]) / (1 + difficultyRamp*0.07);
+      spawnObstacle();
+    }
+
+    // firing
+    attemptFire(now);
+
+    update(dt);
+    draw();
+
+    if (!gameOver && running && !paused) requestAnimationFrame(loop);
+  }
+
+  function update(dt){
+    const dtSec = dt / 1000;
+
+    // input
+    const up = keys['arrowup'] || keys['w'] || touchState.up;
+    const down = keys['arrowdown'] || keys['s'] || touchState.down;
+    const left = keys['arrowleft'] || keys['a'] || touchState.left;
+    const right = keys['arrowright'] || keys['d'] || touchState.right;
+    const fire = keys[' '] || keys['space'] || touchState.fire;
+
+    // update isFiring state so clicking UI toggle works if desired
+    isFiring = fire;
+
+    if (up) player.vy -= player.accel * dtSec;
+    if (down) player.vy += player.accel * dtSec;
+    if (left) player.vx -= player.accelX * dtSec;
+    if (right) player.vx += player.accelX * dtSec;
+
+    // drag: exponential decay
+    player.vy *= Math.exp(-player.drag * dtSec);
+    player.vx *= Math.exp(-player.dragX * dtSec);
+
+    // clamp and integrate
+    player.vy = clamp(player.vy, -player.maxSpeed, player.maxSpeed);
+    player.vx = clamp(player.vx, -player.maxSpeedX, player.maxSpeedX);
+    player.y += player.vy * dtSec;
+    player.x += player.vx * dtSec;
+
+    // bounds (keep player on screen)
+    if (player.y < 6){ player.y = 6; player.vy = Math.max(0, player.vy); }
+    if (player.y + player.h > H - 16){ player.y = H - 16 - player.h; player.vy = Math.min(0, player.vy); }
+    if (player.x < 8){ player.x = 8; player.vx = Math.max(0, player.vx); }
+    if (player.x + player.w > W - 8){ player.x = W - 8 - player.w; player.vx = Math.min(0, player.vx); }
+
+    // forward movement -> distance
+    const forwardPx = forwardSpeed * dtSec;
+    distance += forwardPx * CONFIG.metersPerPixel;
+    scoreDiv.textContent = 'Distance: ' + Math.floor(distance) + ' m';
+
+    // parallax: clouds
+    parallax.clouds.forEach(c => {
+      c.x -= c.speed * dtSec * (0.8 + 0.6 * difficultyRamp*0.08);
+      if (c.x + c.w < -120) c.x = W + rand(40, 420);
+    });
+
+    // skyscrapers
+    parallax.skyscrapers.forEach(s => {
+      s.x -= s.speed * dtSec * (0.6 + 0.4 * Math.min(difficultyRamp, 2));
+      if (s.x + s.w < -260){
+        s.x = W + rand(60, 340);
+        const newH = rand(200,380);
+        s.h = newH;
+        s.y = H - newH - rand(12, 36);
+        const rows = Math.max(6, Math.floor(s.h / 20));
+        const cols = Math.max(3, Math.floor(s.w / 18));
+        const windows = [];
+        for (let r=0;r<rows;r++){
+          const row = [];
+          for (let c=0;c<cols;c++) row.push(Math.random() > 0.25);
+          windows.push(row);
+        }
+        s.windows = windows;
+      }
+    });
+
+    // terrain
+    parallax.terrain.forEach(t =>{
+      t.x -= forwardPx * (0.9 + 0.12 * Math.min(difficultyRamp, 3));
+      if (t.x + t.w < -40) t.x = W + rand(0, 60);
+    });
+
+    // update bullets
+    for (let i = bullets.length - 1; i >= 0; i--){
+      const b = bullets[i];
+      b.age += dt;
+      b.x += b.vx * dtSec;
+      b.y += b.vy * dtSec;
+      if (b.age >= b.life || b.x > W + 120 || b.x + b.w < -120 || b.y > H + 120 || b.y + b.h < -120){
+        bullets.splice(i,1);
+        continue;
+      }
+
+      // check collision with obstacles
+      for (let j = obstacles.length - 1; j >= 0; j--){
+        const ob = obstacles[j];
+        const bulletRect = { x: b.x, y: b.y, w: b.w, h: b.h };
+        const objRect = { x: ob.x, y: ob.y, w: ob.w, h: ob.h };
+        if (rectsCollide(bulletRect, objRect, 0.05)){
+          // apply damage
+          ob.hp = (typeof ob.hp === 'number') ? ob.hp - b.dmg : 0;
+          // bullet always consumed
+          bullets.splice(i,1);
+          createParticles(b.x, b.y, '#ffd166', 8, 60);
+          playHitSound('hit');
+
+          if (ob.hp <= 0){
+            // destroy obstacle
+            createParticles(ob.x + ob.w/2, ob.y + ob.h/2, (ob.type==='meteor'?'#ffaa33':'#ff7fbf'), Math.min(36, 8 + Math.floor(ob.w)), 260);
+            playHitSound('boom');
+            obstacles.splice(j,1);
+          } else {
+            // hit but not destroyed: small stagger
+            ob.x += 6 * (Math.random() > 0.5 ? 1 : -1);
+          }
+          break; // bullet gone, break obstacle loop
+        }
+      }
+    }
+
+    // update obstacles
+    for (let i = obstacles.length - 1; i >= 0; i--){
+      const ob = obstacles[i];
+      // position integrate
+      ob.x += ob.vx * dtSec;
+      ob.y += ob.vy * dtSec;
+
+      if (ob.type === 'balloon'){
+        ob.vy += -8 * dtSec * 60/60; // slight upward acceleration over time
+        ob.vx *= 0.999;
+      } else if (ob.type === 'meteor'){
+        ob.vy += 120 * dtSec;
+      } else if (ob.type === 'eplane'){
+        // wobble
+        ob.y += Math.sin((performance.now()*0.002) + ob.wobble) * 6 * dtSec;
+      }
+
+      // remove if far off screen
+      if (ob.x + ob.w < -320 || ob.x > W + 320 || ob.y > H + 420 || ob.y + ob.h < -420){
+        obstacles.splice(i,1);
+        continue;
+      }
+
+      // collision with player
+      const pRect = { x: player.x, y: player.y, w: player.w, h: player.h };
+      const oRect = { x: ob.x, y: ob.y, w: ob.w, h: ob.h };
+      if (rectsCollide(pRect, oRect, 0.2)){
+        const now = performance.now();
+        if (now - lastHitAt > CONFIG.invulnMs){
+          lastHitAt = now;
+          player.health -= ob.damage || 2;
+          player.health = Math.max(0, player.health);
+          healthFill.style.width = Math.max(0, player.health) + '%';
+          updateHealthColor();
+
+          createParticles(player.x + player.w/2, player.y + player.h/2, ob.type === 'meteor' ? '#ffaa33' : '#ff5ca8', 22, 220);
+          playHitSound(ob.type === 'meteor' ? 'boom' : 'hit');
+        }
+        // remove collided obstacle to avoid repeat hits
+        obstacles.splice(i,1);
+        if (player.health <= 0){
+          endGame();
+          return;
+        }
+      }
+    }
+
+    updateParticles(dt);
+  }
+
+  function updateHealthColor(){
+    if (player.health <= 30) healthFill.style.background = 'linear-gradient(90deg,#ff595e,#ff7b7b)';
+    else if (player.health <= 60) healthFill.style.background = 'linear-gradient(90deg,#ffd166,#ff9f1c)';
+    else healthFill.style.background = 'linear-gradient(90deg,#06d6a0,#118ab2)';
+  }
+
+  // ====== draw ======
+  function draw(){
+    // sky gradient
+    ctx.clearRect(0,0,W,H);
+    const g = ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0, '#bfe9ff');
+    g.addColorStop(0.6, '#87CEEB');
+    g.addColorStop(1, '#74c0d6');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,W,H);
+
+    // sun
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(255,240,160,0.95)';
+    ctx.arc(W*0.82, H*0.16, 48, 0, Math.PI*2);
+    ctx.fill();
+
+    // clouds (back)
+    parallax.clouds.forEach(c=>{
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      ctx.translate(c.x, c.y);
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.ellipse(0, c.h*0.25, c.w*0.55, c.h*0.5, 0, 0, Math.PI*2);
+      ctx.ellipse(c.w*0.22, 0, c.w*0.4, c.h*0.48, 0, 0, Math.PI*2);
+      ctx.ellipse(c.w*0.45, c.h*0.12, c.w*0.35, c.h*0.46, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // skyscrapers midground
+    parallax.skyscrapers.forEach(s=>{
+      ctx.save();
+      // shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(s.x+6, s.y+10, s.w, s.h);
+      // building
+      ctx.fillStyle = s.color;
+      ctx.fillRect(s.x, s.y, s.w, s.h);
+      // windows
+      ctx.fillStyle = 'rgba(255,230,130,0.12)';
+      const rows = s.windows.length, cols = s.windows[0].length;
+      const winW = Math.max(6, Math.floor((s.w - 12) / cols));
+      const winH = 10;
+      for (let r=0;r<rows;r++){
+        for (let c=0;c<cols;c++){
+          if (!s.windows[r][c]) continue;
+          const xx = s.x + 8 + c * (winW + 6);
+          const yy = s.y + 10 + r * (winH + 8);
+          if (xx + winW < s.x + s.w - 8 && yy + winH < s.y + s.h - 8) {
+            ctx.fillRect(xx, yy, winW, winH);
+          }
+        }
+      }
+      ctx.restore();
+    });
+
+    // obstacles
+    obstacles.forEach(ob=>{
+      ctx.save();
+      if (ob.sprite){
+        try {
+          if (ob.type === 'eplane'){
+            // flip horizontally so enemy faces left (player is on left)
+            ctx.translate(ob.x + ob.w, ob.y);
+            ctx.scale(-1,1);
+            ctx.drawImage(ob.sprite, 0, 0, ob.w, ob.h);
+          } else {
+            ctx.drawImage(ob.sprite, ob.x, ob.y, ob.w, ob.h);
+          }
+        } catch(e){ drawObstacleFallback(ob); }
+      } else drawObstacleFallback(ob);
+
+      // health bar above obstacle (small)
+      if (typeof ob.hp === 'number'){
+        const pct = Math.max(0, Math.min(1, ob.hp / (ob.type==='meteor'? Math.max(18, Math.floor(ob.w*0.4)) : (ob.type==='eplane'?18:8))));
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(ob.x, ob.y - 6, ob.w, 4);
+        ctx.fillStyle = 'rgba(255,80,80,0.95)';
+        ctx.fillRect(ob.x, ob.y - 6, ob.w * pct, 4);
+      }
+
+      ctx.restore();
+    });
+
+    // bullets
+    bullets.forEach(b=>{
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,240,120,0.98)';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      // small trail
+      ctx.globalAlpha = 0.25;
+      ctx.fillRect(b.x - 10, b.y - 2, 10, b.h + 4);
+      ctx.globalAlpha = 1.0;
+      ctx.restore();
+    });
+
+    // player (front)
+    ctx.save();
+    // tilt = mix vertical tilt and horizontal tilt (subtle)
+    const tiltY = clamp(player.vy / player.maxSpeed, -1, 1) * 0.28;
+    const tiltX = clamp(player.vx / player.maxSpeedX, -1, 1) * -0.12;
+    const tilt = tiltY + tiltX;
+    ctx.translate(player.x + player.w/2, player.y + player.h/2);
+    ctx.rotate(tilt);
+    if (images.player){
+      try { ctx.drawImage(images.player, -player.w/2, -player.h/2, player.w, player.h); }
+      catch(e){ drawPlayerFallback(); }
+    } else drawPlayerFallback();
+
+    // muzzle flash (when just fired)
+    const now = performance.now();
+    if (now - lastShotAt < 80){
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(255,220,110,0.95)';
+      ctx.ellipse(player.w/2 + 8, 0, 12, 6, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // particles
+    particles.forEach(p=>{
+      ctx.beginPath();
+      ctx.globalAlpha = 1 - (p.age / p.life);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+      ctx.globalAlpha = 1.0;
+    });
+
+    // foreground terrain
+    parallax.terrain.forEach((t,i)=>{
+      ctx.save();
+      ctx.fillStyle = t.color;
+      ctx.fillRect(t.x, t.y, t.w, t.h);
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.fillRect(t.x+6, t.y+6, t.w-12, 6);
+      ctx.restore();
+    });
+
+    // subtle vignette
+    const vg = ctx.createLinearGradient(0,0,0,H);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(0.92, 'rgba(0,0,0,0.04)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  function drawObstacleFallback(ob){
+    if (ob.type === 'balloon'){
+      ctx.beginPath();
+      ctx.fillStyle = '#ff7fbf';
+      ctx.ellipse(ob.x + ob.w/2, ob.y + ob.h/2, ob.w/2, ob.h/2, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(ob.x + ob.w/2, ob.y + ob.h);
+      ctx.lineTo(ob.x + ob.w/2, ob.y + ob.h + 12);
+      ctx.strokeStyle = '#7b3a3a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (ob.type === 'meteor'){
+      ctx.beginPath();
+      ctx.fillStyle = '#b35b2b';
+      ctx.ellipse(ob.x + ob.w/2, ob.y + ob.h/2, ob.w/2, ob.h/2, 0, 0, Math.PI*2);
+      ctx.fill();
+      // tail
+      ctx.beginPath();
+      ctx.moveTo(ob.x + ob.w*0.35, ob.y + ob.h*0.5);
+      ctx.lineTo(ob.x - 40, ob.y + ob.h*0.5 - 18);
+      ctx.lineTo(ob.x - 40, ob.y + ob.h*0.5 + 18);
+      ctx.fillStyle = 'rgba(255,150,40,0.35)';
+      ctx.fill();
+    } else {
+      // enemy plane fallback - draw mirrored so it faces left
+      ctx.save();
+      ctx.translate(ob.x + ob.w, ob.y);
+      ctx.scale(-1,1);
+      // body
+      ctx.fillStyle = '#e74c3c';
+      ctx.fillRect(0, ob.h*0.22, ob.w*0.8, ob.h*0.28);
+      // nose / wing (pointing right in transformed coords -> actually left on screen)
+      ctx.beginPath();
+      ctx.moveTo(ob.w*0.6, ob.h*0.22);
+      ctx.lineTo(ob.w, 0);
+      ctx.lineTo(ob.w, ob.h*0.5);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawPlayerFallback(){
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, player.w/2, player.h/2, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#ef476f';
+    ctx.fillRect(-player.w/3+6, -player.h*0.12, player.w*0.5, player.h*0.24);
+    ctx.beginPath();
+    ctx.moveTo(-10, 0);
+    ctx.lineTo(22, -player.h*0.6);
+    ctx.lineTo(6, 0);
+    ctx.fillStyle = '#06d6a0';
+    ctx.fill();
+  }
+
+  // ====== init & helpers ======
+  function init(){
+    updateBestUI();
+    startScreen.style.display = 'flex';
+    gameOverDiv.style.display = 'none';
+    muteBtn.textContent = audioEnabled ? '🔊' : '🔈';
+  }
+  init();
+
+  // ====== helpers exposed (optional) ======
+  window.hideStartAndStart = hideStartAndStart;
+
+  console.log('Airplane Runner improved. Use Up/Down and Left/Right (A/D). Enemy planes now face you. SPACE to fire (or touch FIRE). Place balloon.png, meteor.png, airplane.png next to this HTML to use sprites.');
+})();
+</script>
+</body>
+</html>

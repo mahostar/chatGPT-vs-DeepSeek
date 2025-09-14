@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SkyRunner - Fixed and Improved</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #1a2980, #26d0ce);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: manipulation;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 500px;
+            overflow: hidden;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+        
+        #game-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        #score-display {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 24px;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7);
+        }
+        
+        #health-bar-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 200px;
+            height: 25px;
+            background-color: rgba(0, 0, 0, 0.5);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        #health-bar {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(to right, #4cd964, #ffcc00, #ff3b30);
+            border-radius: 10px;
+            transition: width 0.3s;
+        }
+        
+        #health-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.7);
+            font-size: 14px;
+        }
+        
+        #ammo-display {
+            position: absolute;
+            top: 50px;
+            left: 20px;
+            font-size: 18px;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7);
+        }
+        
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            text-align: center;
+            z-index: 20;
+        }
+        
+        #game-over-screen {
+            display: none;
+        }
+        
+        h1 {
+            font-size: 48px;
+            margin-bottom: 20px;
+            color: #ffcc00;
+            text-shadow: 3px 3px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        h2 {
+            font-size: 36px;
+            margin-bottom: 30px;
+            color: #ffcc00;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+        
+        p {
+            font-size: 18px;
+            margin-bottom: 20px;
+            max-width: 80%;
+        }
+        
+        .instructions {
+            background-color: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            width: 80%;
+        }
+        
+        button {
+            margin-top: 20px;
+            padding: 12px 30px;
+            font-size: 20px;
+            background: linear-gradient(to bottom, #ffcc00, #ff9000);
+            border: none;
+            border-radius: 30px;
+            color: #1a2980;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            transition: all 0.2s;
+            pointer-events: auto;
+        }
+        
+        button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
+        }
+        
+        button:active {
+            transform: translateY(1px);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+        }
+        
+        .obstacle-demo {
+            display: flex;
+            justify-content: space-around;
+            width: 80%;
+            margin: 15px 0;
+        }
+        
+        .obstacle-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        .demo-img {
+            width: 40px;
+            height: 40px;
+            margin-bottom: 5px;
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+        }
+        
+        .health-change {
+            font-weight: bold;
+        }
+        
+        .negative {
+            color: #ff2e4f;
+        }
+        
+        .positive {
+            color: #4cd964;
+        }
+        
+        #touch-controls {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 50px;
+            pointer-events: none;
+            display: none;
+        }
+        
+        .touch-btn {
+            width: 80px;
+            height: 80px;
+            background-color: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 30px;
+            color: white;
+            pointer-events: auto;
+            user-select: none;
+        }
+        
+        #combo-display {
+            position: absolute;
+            top: 60px;
+            left: 20px;
+            font-size: 18px;
+            color: #ffcc00;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.7);
+            display: none;
+        }
+        
+        .shake {
+            animation: shake 0.5s linear;
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+            20%, 40%, 60%, 80% { transform: translateX(5px); }
+        }
+        
+        .flash {
+            animation: flash 0.3s linear;
+        }
+        
+        @keyframes flash {
+            0%, 50%, 100% { opacity: 1; }
+            25%, 75% { opacity: 0.3; }
+        }
+        
+        @media (max-width: 850px) {
+            #game-container {
+                width: 100%;
+                height: 100vh;
+                border-radius: 0;
+            }
+            
+            #touch-controls {
+                display: flex;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="game-canvas"></canvas>
+        
+        <div id="ui-overlay">
+            <div id="score-display">Distance: 0</div>
+            <div id="ammo-display">Ammo: ∞</div>
+            <div id="combo-display"></div>
+            <div id="health-bar-container">
+                <div id="health-bar"></div>
+                <div id="health-text">Health: 100%</div>
+            </div>
+            
+            <div id="touch-controls">
+                <div class="touch-btn" id="up-btn">↑</div>
+                <div class="touch-btn" id="down-btn">↓</div>
+                <div class="touch-btn" id="shoot-btn">🔥</div>
+            </div>
+        </div>
+        
+        <div id="start-screen">
+            <h1>SkyRunner</h1>
+            <p>Navigate through the sky, avoid obstacles, shoot enemies, and see how far you can go!</p>
+            
+            <div class="instructions">
+                <h3>Controls</h3>
+                <p>Press UP ARROW to move up</p>
+                <p>Press DOWN ARROW to move down</p>
+                <p>Press SPACEBAR to shoot</p>
+                <p>Touch buttons available on mobile</p>
+            </div>
+            
+            <div class="obstacle-demo">
+                <div class="obstacle-item">
+                    <div class="demo-img" id="balloon-demo"></div>
+                    <span>Balloon</span>
+                    <span class="health-change negative">-2 Health</span>
+                </div>
+                <div class="obstacle-item">
+                    <div class="demo-img" id="meteor-demo"></div>
+                    <span>Meteor</span>
+                    <span class="health-change negative">-5 Health</span>
+                </div>
+                <div class="obstacle-item">
+                    <div class="demo-img" id="enemy-demo"></div>
+                    <span>Enemy Plane</span>
+                    <span class="health-change negative">-10 Health</span>
+                    <span class="health-change positive">+50 Points</span>
+                </div>
+            </div>
+            
+            <button id="start-button">Start Game</button>
+        </div>
+        
+        <div id="game-over-screen">
+            <h2>Game Over</h2>
+            <p id="final-score">You traveled 0 distance units</p>
+            <p id="high-score">Best: 0 distance units</p>
+            <p>Can you do better next time?</p>
+            <button id="restart-button">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Game elements
+            const canvas = document.getElementById('game-canvas');
+            const ctx = canvas.getContext('2d');
+            const startScreen = document.getElementById('start-screen');
+            const gameOverScreen = document.getElementById('game-over-screen');
+            const startButton = document.getElementById('start-button');
+            const restartButton = document.getElementById('restart-button');
+            const scoreDisplay = document.getElementById('score-display');
+            const ammoDisplay = document.getElementById('ammo-display');
+            const comboDisplay = document.getElementById('combo-display');
+            const healthBar = document.getElementById('health-bar');
+            const healthText = document.getElementById('health-text');
+            const finalScore = document.getElementById('final-score');
+            const highScoreElement = document.getElementById('high-score');
+            const upBtn = document.getElementById('up-btn');
+            const downBtn = document.getElementById('down-btn');
+            const shootBtn = document.getElementById('shoot-btn');
+            const gameContainer = document.getElementById('game-container');
+            
+            // Set canvas dimensions
+            canvas.width = 800;
+            canvas.height = 500;
+            
+            // Game variables
+            let gameRunning = false;
+            let score = 0;
+            let highScore = localStorage.getItem('skyRunnerHighScore') || 0;
+            let health = 100;
+            let animationId;
+            let obstacles = [];
+            let clouds = [];
+            let buildings = [];
+            let particles = [];
+            let bullets = [];
+            let keys = {};
+            let lastObstacleTime = 0;
+            let obstacleRate = 1800; // ms between obstacles (increased for slower pace)
+            let combo = 0;
+            let lastComboTime = 0;
+            let gameSpeed = 1;
+            let invulnerable = false;
+            let lastCollisionTime = 0;
+            let invulnerabilityDuration = 1000; // ms
+            let lastScoreUpdate = 0;
+            let lastBulletTime = 0;
+            let bulletRate = 200; // ms between bullets
+            let ammo = Infinity; // Infinite ammo as requested
+            
+            // Image assets - using the provided PNG files
+            const images = {
+                balloon: new Image(),
+                meteor: new Image(),
+                enemy: new Image(),
+                player: new Image(),
+                cloud: new Image(),
+                bullet: new Image()
+            };
+            
+            // Set image sources
+            images.balloon.src = 'balloon.png';
+            images.meteor.src = 'meteor.png';
+            images.enemy.src = 'airplane.png';
+            images.player.src = 'airplane.png';
+            
+            // Create a simple bullet image programmatically
+            const bulletCanvas = document.createElement('canvas');
+            bulletCanvas.width = 10;
+            bulletCanvas.height = 4;
+            const bulletCtx = bulletCanvas.getContext('2d');
+            bulletCtx.fillStyle = '#ffcc00';
+            bulletCtx.fillRect(0, 0, 10, 2);
+            bulletCtx.fillStyle = '#ff3b30';
+            bulletCtx.fillRect(0, 2, 4, 2);
+            
+            images.bullet = new Image();
+            images.bullet.src = bulletCanvas.toDataURL();
+            
+            // Create a cloud image programmatically
+            const cloudCanvas = document.createElement('canvas');
+            cloudCanvas.width = 100;
+            cloudCanvas.height = 50;
+            const cloudCtx = cloudCanvas.getContext('2d');
+            cloudCtx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            cloudCtx.beginPath();
+            cloudCtx.arc(25, 25, 15, 0, Math.PI * 2);
+            cloudCtx.arc(45, 20, 20, 0, Math.PI * 2);
+            cloudCtx.arc(65, 25, 15, 0, Math.PI * 2);
+            cloudCtx.arc(45, 35, 18, 0, Math.PI * 2);
+            cloudCtx.fill();
+            
+            images.cloud = new Image();
+            images.cloud.src = cloudCanvas.toDataURL();
+            
+            // Player plane properties
+            const plane = {
+                x: 100,
+                y: canvas.height / 2,
+                width: 60,
+                height: 30,
+                speed: 5,
+                velocity: 0,
+                draw: function() {
+                    // Draw player plane facing right
+                    ctx.drawImage(images.player, this.x, this.y, this.width, this.height);
+                },
+                update: function() {
+                    // Apply smooth movement with acceleration
+                    if (keys['ArrowUp'] && this.y > 0) {
+                        this.velocity = Math.max(this.velocity - 0.3, -this.speed);
+                    } else if (keys['ArrowDown'] && this.y < canvas.height - this.height) {
+                        this.velocity = Math.min(this.velocity + 0.3, this.speed);
+                    } else {
+                        // Gradually slow down when no key is pressed
+                        this.velocity *= 0.9;
+                        if (Math.abs(this.velocity) < 0.5) this.velocity = 0;
+                    }
+                    
+                    this.y += this.velocity;
+                    
+                    // Keep plane within bounds
+                    if (this.y < 0) {
+                        this.y = 0;
+                        this.velocity = 0;
+                    } else if (this.y > canvas.height - this.height) {
+                        this.y = canvas.height - this.height;
+                        this.velocity = 0;
+                    }
+                    
+                    // Create engine particles
+                    if (gameRunning && Math.random() > 0.3) {
+                        createParticles(
+                            this.x,
+                            this.y + this.height / 2,
+                            '#3498db',
+                            1,
+                            { x: -2, y: (Math.random() - 0.5) * 0.5 }
+                        );
+                    }
+                }
+            };
+            
+            // Bullet class
+            class Bullet {
+                constructor(x, y) {
+                    this.x = x;
+                    this.y = y;
+                    this.width = 10;
+                    this.height = 4;
+                    this.speed = 10;
+                    this.active = true;
+                }
+                
+                update() {
+                    this.x += this.speed;
+                    
+                    // Deactivate if off screen
+                    if (this.x > canvas.width) {
+                        this.active = false;
+                    }
+                }
+                
+                draw() {
+                    ctx.drawImage(images.bullet, this.x, this.y, this.width, this.height);
+                }
+            }
+            
+            // Particle class for effects
+            class Particle {
+                constructor(x, y, color, velocity) {
+                    this.x = x;
+                    this.y = y;
+                    this.color = color;
+                    this.velocity = velocity;
+                    this.alpha = 1;
+                    this.size = Math.random() * 3 + 1;
+                    this.gravity = 0;
+                    this.friction = 0.98;
+                }
+                
+                update() {
+                    this.velocity.x *= this.friction;
+                    this.velocity.y *= this.friction;
+                    this.velocity.y += this.gravity;
+                    
+                    this.x += this.velocity.x;
+                    this.y += this.velocity.y;
+                    this.alpha -= 0.01;
+                    this.size -= 0.05;
+                }
+                
+                draw() {
+                    ctx.save();
+                    ctx.globalAlpha = this.alpha;
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+            
+            // Obstacle classes
+            class Balloon {
+                constructor() {
+                    this.x = canvas.width;
+                    this.y = canvas.height - 40;
+                    this.width = 40;
+                    this.height = 50;
+                    this.speed = 1.5 * gameSpeed; // Slower speed
+                    this.type = 'balloon';
+                    this.amplitude = Math.random() * 2 + 1;
+                    this.oscillation = Math.random() * 0.05;
+                    this.phase = Math.random() * Math.PI * 2;
+                }
+                
+                update() {
+                    this.x -= this.speed;
+                    this.y -= 0.7; // Float upward
+                    // Add slight horizontal oscillation
+                    this.x += Math.sin(this.phase) * 0.5;
+                    this.phase += this.oscillation;
+                }
+                
+                draw() {
+                    ctx.drawImage(images.balloon, this.x, this.y, this.width, this.height);
+                }
+            }
+            
+            class Meteor {
+                constructor() {
+                    this.x = canvas.width;
+                    this.y = 20;
+                    this.width = 40;
+                    this.height = 40;
+                    this.speed = 2 * gameSpeed; // Slower speed
+                    this.type = 'meteor';
+                    this.rotation = 0;
+                    this.rotationSpeed = (Math.random() - 0.5) * 0.1;
+                }
+                
+                update() {
+                    this.x -= this.speed;
+                    this.y += 2; // Slower fall downward
+                    this.rotation += this.rotationSpeed;
+                }
+                
+                draw() {
+                    ctx.save();
+                    ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
+                    ctx.rotate(this.rotation);
+                    ctx.drawImage(images.meteor, -this.width / 2, -this.height / 2, this.width, this.height);
+                    ctx.restore();
+                }
+            }
+            
+            class EnemyPlane {
+                constructor() {
+                    this.x = canvas.width;
+                    this.y = Math.random() * (canvas.height - 60) + 30;
+                    this.width = 50;
+                    this.height = 25;
+                    this.speed = 2.5 * gameSpeed; // Slower speed
+                    this.type = 'enemy';
+                    this.oscillation = Math.random() * 0.05;
+                    this.phase = Math.random() * Math.PI * 2;
+                }
+                
+                update() {
+                    this.x -= this.speed;
+                    // Add vertical oscillation for more dynamic movement
+                    this.y += Math.sin(this.phase) * 1;
+                    this.phase += this.oscillation;
+                }
+                
+                draw() {
+                    // Draw enemy plane mirrored (facing left)
+                    ctx.save();
+                    ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
+                    ctx.scale(-1, 1); // Mirror horizontally
+                    ctx.drawImage(images.enemy, -this.width / 2, -this.height / 2, this.width, this.height);
+                    ctx.restore();
+                }
+            }
+            
+            // Cloud class for background
+            class Cloud {
+                constructor() {
+                    this.x = canvas.width;
+                    this.y = Math.random() * (canvas.height / 2);
+                    this.width = 70 + Math.random() * 50;
+                    this.height = 30 + Math.random() * 20;
+                    this.speed = (0.5 + Math.random()) * gameSpeed * 0.7;
+                    this.opacity = 0.6 + Math.random() * 0.3;
+                }
+                
+                update() {
+                    this.x -= this.speed;
+                }
+                
+                draw() {
+                    ctx.save();
+                    ctx.globalAlpha = this.opacity;
+                    ctx.drawImage(images.cloud, this.x, this.y, this.width, this.height);
+                    ctx.restore();
+                }
+            }
+            
+            // Building class for background
+            class Building {
+                constructor() {
+                    this.x = canvas.width;
+                    this.height = 50 + Math.random() * 100;
+                    this.y = canvas.height - this.height;
+                    this.width = 30 + Math.random() * 40;
+                    this.speed = 1.5 * gameSpeed; // Slower speed
+                    this.color = `hsl(${Math.random() * 360}, 30%, ${30 + Math.random() * 40}%)`;
+                }
+                
+                update() {
+                    this.x -= this.speed;
+                }
+                
+                draw() {
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                    
+                    // Draw windows
+                    ctx.fillStyle = 'rgba(255, 255, 200, 0.6)';
+                    const rows = Math.floor(this.height / 15);
+                    const cols = Math.floor(this.width / 10);
+                    
+                    for (let i = 0; i < rows; i++) {
+                        for (let j = 0; j < cols; j++) {
+                            if (Math.random() > 0.3) { // Some windows are dark
+                                ctx.fillRect(
+                                    this.x + 5 + j * 10, 
+                                    this.y + 5 + i * 15, 
+                                    5, 
+                                    8
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Initialize game
+            function init() {
+                obstacles = [];
+                clouds = [];
+                buildings = [];
+                particles = [];
+                bullets = [];
+                score = 0;
+                health = 100;
+                gameSpeed = 1;
+                combo = 0;
+                lastComboTime = 0;
+                invulnerable = false;
+                plane.y = canvas.height / 2;
+                plane.velocity = 0;
+                updateHealth();
+                updateScore();
+                updateAmmo();
+                comboDisplay.style.display = 'none';
+            }
+            
+            // Start game
+            function startGame() {
+                init();
+                gameRunning = true;
+                startScreen.style.display = 'none';
+                gameOverScreen.style.display = 'none';
+                lastObstacleTime = Date.now();
+                lastScoreUpdate = Date.now();
+                gameLoop();
+            }
+            
+            // Game over
+            function gameOver() {
+                gameRunning = false;
+                cancelAnimationFrame(animationId);
+                gameOverScreen.style.display = 'flex';
+                finalScore.textContent = `You traveled ${Math.round(score)} distance units`;
+                
+                if (score > highScore) {
+                    highScore = score;
+                    localStorage.setItem('skyRunnerHighScore', highScore);
+                }
+                
+                highScoreElement.textContent = `Best: ${Math.round(highScore)} distance units`;
+            }
+            
+            // Update health display
+            function updateHealth() {
+                const healthPercent = Math.max(0, health);
+                healthBar.style.width = `${healthPercent}%`;
+                healthText.textContent = `Health: ${Math.round(healthPercent)}%`;
+                
+                // Change color based on health
+                if (healthPercent > 70) {
+                    healthBar.style.background = 'linear-gradient(to right, #4cd964, #5ac8fa)';
+                } else if (healthPercent > 30) {
+                    healthBar.style.background = 'linear-gradient(to right, #ffcc00, #ff9500)';
+                } else {
+                    healthBar.style.background = 'linear-gradient(to right, #ff3b30, #ff2d55)';
+                }
+            }
+            
+            // Update score display
+            function updateScore() {
+                scoreDisplay.textContent = `Distance: ${Math.round(score)}`;
+            }
+            
+            // Update ammo display
+            function updateAmmo() {
+                ammoDisplay.textContent = `Ammo: ${ammo === Infinity ? '∞' : ammo}`;
+            }
+            
+            // Update combo display
+            function updateCombo() {
+                if (combo > 0) {
+                    const now = Date.now();
+                    if (now - lastComboTime > 2000) {
+                        combo = 0;
+                        comboDisplay.style.display = 'none';
+                    } else {
+                        comboDisplay.textContent = `Combo: ${combo}x! +${combo * 10}% Score`;
+                        comboDisplay.style.display = 'block';
+                    }
+                }
+            }
+            
+            // Create particles for effects
+            function createParticles(x, y, color, count, baseVelocity = { x: 0, y: 0 }) {
+                for (let i = 0; i < count; i++) {
+                    const velocity = {
+                        x: baseVelocity.x + (Math.random() - 0.5) * 3,
+                        y: baseVelocity.y + (Math.random() - 0.5) * 3
+                    };
+                    const particle = new Particle(x, y, color, velocity);
+                    
+                    // Add gravity to some particles
+                    if (Math.random() > 0.7) {
+                        particle.gravity = 0.05;
+                    }
+                    
+                    particles.push(particle);
+                }
+            }
+            
+            // Shoot a bullet
+            function shoot() {
+                const now = Date.now();
+                if (now - lastBulletTime > bulletRate && ammo > 0) {
+                    lastBulletTime = now;
+                    bullets.push(new Bullet(plane.x + plane.width, plane.y + plane.height / 2 - 2));
+                    
+                    if (ammo !== Infinity) {
+                        ammo--;
+                        updateAmmo();
+                    }
+                    
+                    // Create muzzle flash particles
+                    createParticles(
+                        plane.x + plane.width,
+                        plane.y + plane.height / 2,
+                        '#ffcc00',
+                        3,
+                        { x: 2, y: 0 }
+                    );
+                }
+            }
+            
+            // Check collisions
+            function checkCollisions() {
+                const now = Date.now();
+                
+                // End invulnerability period
+                if (invulnerable && now - lastCollisionTime > invulnerabilityDuration) {
+                    invulnerable = false;
+                    gameContainer.classList.remove('flash');
+                }
+                
+                // Check bullet collisions with obstacles
+                for (let i = bullets.length - 1; i >= 0; i--) {
+                    const bullet = bullets[i];
+                    
+                    for (let j = obstacles.length - 1; j >= 0; j--) {
+                        const obstacle = obstacles[j];
+                        
+                        if (
+                            bullet.x < obstacle.x + obstacle.width &&
+                            bullet.x + bullet.width > obstacle.x &&
+                            bullet.y < obstacle.y + obstacle.height &&
+                            bullet.y + bullet.height > obstacle.y
+                        ) {
+                            // Bullet hit obstacle
+                            if (obstacle.type === 'enemy') {
+                                // Only enemies can be shot down
+                                score += 50;
+                                updateScore();
+                                
+                                // Create explosion particles
+                                createParticles(
+                                    obstacle.x + obstacle.width/2,
+                                    obstacle.y + obstacle.height/2,
+                                    '#ff3b30',
+                                    20,
+                                    { x: 0, y: 0 }
+                                );
+                                
+                                obstacles.splice(j, 1);
+                            }
+                            
+                            bullets.splice(i, 1);
+                            break;
+                        }
+                    }
+                }
+                
+                if (invulnerable) return;
+                
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obstacle = obstacles[i];
+                    
+                    // Improved collision detection with smaller hitbox for plane
+                    const planeHitboxMargin = 5;
+                    if (
+                        plane.x + planeHitboxMargin < obstacle.x + obstacle.width - 5 &&
+                        plane.x + plane.width - planeHitboxMargin > obstacle.x + 5 &&
+                        plane.y + planeHitboxMargin < obstacle.y + obstacle.height - 5 &&
+                        plane.y + plane.height - planeHitboxMargin > obstacle.y + 5
+                    ) {
+                        // Collision detected
+                        let damage = 0;
+                        let particleColor = '';
+                        
+                        if (obstacle.type === 'balloon') {
+                            damage = 2;
+                            particleColor = '#e74c3c';
+                        } else if (obstacle.type === 'meteor') {
+                            damage = 5;
+                            particleColor = '#e67e22';
+                        } else if (obstacle.type === 'enemy') {
+                            damage = 10;
+                            particleColor = '#c0392b';
+                        }
+                        
+                        health -= damage;
+                        combo = 0;
+                        comboDisplay.style.display = 'none';
+                        
+                        updateHealth();
+                        
+                        // Create collision particles
+                        createParticles(
+                            obstacle.x + obstacle.width/2,
+                            obstacle.y + obstacle.height/2,
+                            particleColor,
+                            15,
+                            { x: -1, y: 0 }
+                        );
+                        
+                        // Screen shake effect
+                        gameContainer.classList.add('shake');
+                        setTimeout(() => {
+                            gameContainer.classList.remove('shake');
+                        }, 500);
+                        
+                        // Make player invulnerable for a short time
+                        invulnerable = true;
+                        lastCollisionTime = now;
+                        gameContainer.classList.add('flash');
+                        
+                        // Remove the obstacle
+                        obstacles.splice(i, 1);
+                        
+                        if (health <= 0) {
+                            health = 0;
+                            updateHealth();
+                            gameOver();
+                            return;
+                        }
+                    }
+                }
+                
+                // Check if player avoided obstacles (combo system)
+                if (obstacles.length > 0) {
+                    const frontObstacle = obstacles[0];
+                    if (frontObstacle.x + frontObstacle.width < plane.x) {
+                        obstacles.shift();
+                        combo++;
+                        lastComboTime = now;
+                        
+                        if (combo % 5 === 0) {
+                            createParticles(
+                                plane.x + plane.width/2,
+                                plane.y + plane.height/2,
+                                '#ffcc00',
+                                8,
+                                { x: 0, y: 0 }
+                            );
+                            
+                            // Heal a small amount every 5 obstacles avoided
+                            health = Math.min(100, health + 2);
+                            updateHealth();
+                        }
+                        
+                        updateCombo();
+                    }
+                }
+            }
+            
+            // Generate obstacles
+            function generateObstacles() {
+                const now = Date.now();
+                if (now - lastObstacleTime > obstacleRate / gameSpeed) {
+                    lastObstacleTime = now;
+                    
+                    const obstacleType = Math.random();
+                    if (obstacleType < 0.4) {
+                        obstacles.push(new Balloon());
+                    } else if (obstacleType < 0.8) {
+                        obstacles.push(new Meteor());
+                    } else {
+                        obstacles.push(new EnemyPlane());
+                    }
+                }
+            }
+            
+            // Generate clouds
+            function generateClouds() {
+                if (Math.random() < 0.03) {
+                    clouds.push(new Cloud());
+                }
+            }
+            
+            // Generate buildings
+            function generateBuildings() {
+                if (Math.random() < 0.02) {
+                    buildings.push(new Building());
+                }
+            }
+            
+            // Update all game objects
+            function update() {
+                const now = Date.now();
+                
+                // Update plane position
+                plane.update();
+                
+                // Update bullets
+                bullets.forEach(bullet => bullet.update());
+                bullets = bullets.filter(bullet => bullet.active);
+                
+                // Update obstacles
+                obstacles.forEach(obstacle => obstacle.update());
+                obstacles = obstacles.filter(obstacle => obstacle.x + obstacle.width > 0);
+                
+                // Update clouds
+                clouds.forEach(cloud => cloud.update());
+                clouds = clouds.filter(cloud => cloud.x + cloud.width > 0);
+                
+                // Update buildings
+                buildings.forEach(building => building.update());
+                buildings = buildings.filter(building => building.x + building.width > 0);
+                
+                // Update particles
+                particles.forEach((particle, index) => {
+                    particle.update();
+                    if (particle.alpha <= 0 || particle.size <= 0) {
+                        particles.splice(index, 1);
+                    }
+                });
+                
+                // Generate new objects
+                generateObstacles();
+                generateClouds();
+                generateBuildings();
+                
+                // Shoot if space is pressed
+                if (keys[' ']) {
+                    shoot();
+                }
+                
+                // Increase score based on combo - update every 100ms for smoother scoring
+                if (now - lastScoreUpdate > 100) {
+                    const scoreMultiplier = 1 + (combo * 0.1);
+                    score += gameSpeed * scoreMultiplier * (now - lastScoreUpdate) / 50;
+                    lastScoreUpdate = now;
+                    
+                    updateScore();
+                }
+                
+                // Gradually increase difficulty
+                if (score % 500 === 0) {
+                    gameSpeed += 0.05;
+                    createParticles(
+                        canvas.width/2,
+                        canvas.height/2,
+                        '#ffcc00',
+                        10,
+                        { x: 0, y: 0 }
+                    );
+                }
+                
+                updateCombo();
+                
+                // Check collisions
+                checkCollisions();
+            }
+            
+            // Draw everything
+            function draw() {
+                // Clear canvas
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // Draw sky gradient
+                const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                skyGradient.addColorStop(0, '#1a2980');
+                skyGradient.addColorStop(1, '#26d0ce');
+                ctx.fillStyle = skyGradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // Draw clouds
+                clouds.forEach(cloud => cloud.draw());
+                
+                // Draw buildings
+                buildings.forEach(building => building.draw());
+                
+                // Draw particles
+                particles.forEach(particle => particle.draw());
+                
+                // Draw bullets
+                bullets.forEach(bullet => bullet.draw());
+                
+                // Draw obstacles
+                obstacles.forEach(obstacle => obstacle.draw());
+                
+                // Draw player plane with invulnerability effect
+                if (!invulnerable || Math.floor(Date.now() / 100) % 2 === 0) {
+                    plane.draw();
+                }
+            }
+            
+            // Main game loop
+            function gameLoop() {
+                if (gameRunning) {
+                    update();
+                    draw();
+                    animationId = requestAnimationFrame(gameLoop);
+                }
+            }
+            
+            // Event listeners
+            startButton.addEventListener('click', startGame);
+            restartButton.addEventListener('click', startGame);
+            
+            document.addEventListener('keydown', function(e) {
+                if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) {
+                    keys[e.key] = true;
+                    e.preventDefault();
+                }
+                
+                // Space to restart when game over
+                if (e.key === ' ' && !gameRunning && startScreen.style.display === 'none') {
+                    startGame();
+                }
+            });
+            
+            document.addEventListener('keyup', function(e) {
+                if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) {
+                    keys[e.key] = false;
+                }
+            });
+            
+            // Touch controls for mobile
+            upBtn.addEventListener('touchstart', function(e) {
+                keys['ArrowUp'] = true;
+                e.preventDefault();
+            });
+            
+            upBtn.addEventListener('touchend', function(e) {
+                keys['ArrowUp'] = false;
+                e.preventDefault();
+            });
+            
+            upBtn.addEventListener('touchcancel', function(e) {
+                keys['ArrowUp'] = false;
+                e.preventDefault();
+            });
+            
+            downBtn.addEventListener('touchstart', function(e) {
+                keys['ArrowDown'] = true;
+                e.preventDefault();
+            });
+            
+            downBtn.addEventListener('touchend', function(e) {
+                keys['ArrowDown'] = false;
+                e.preventDefault();
+            });
+            
+            downBtn.addEventListener('touchcancel', function(e) {
+                keys['ArrowDown'] = false;
+                e.preventDefault();
+            });
+            
+            shootBtn.addEventListener('touchstart', function(e) {
+                keys[' '] = true;
+                e.preventDefault();
+            });
+            
+            shootBtn.addEventListener('touchend', function(e) {
+                keys[' '] = false;
+                e.preventDefault();
+            });
+            
+            shootBtn.addEventListener('touchcancel', function(e) {
+                keys[' '] = false;
+                e.preventDefault();
+            });
+            
+            // Prevent scrolling on touch
+            document.addEventListener('touchmove', function(e) {
+                if (e.target.closest('.touch-btn')) {
+                    e.preventDefault();
+                }
+            });
+            
+            // Initialize high score display
+            highScoreElement.textContent = `Best: ${Math.round(highScore)} distance units`;
+        });
+    </script>
+</body>
+</html>
